@@ -1,0 +1,50 @@
+name: Build 3DS package
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "lovepotion/game/**"
+      - "README.md"
+      - ".github/workflows/build-3ds.yml"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: docker://devkitpro/devkitarm
+      options: --cpus 2
+
+    steps:
+      - name: Check out game
+        uses: actions/checkout@v4
+
+      - name: Build LÖVE Potion with devkitPro
+        shell: bash
+        run: |
+          git clone --depth 1 --branch 3.0.2 \
+            https://github.com/lovebrew/lovepotion.git lovepotion-runtime
+          cd lovepotion-runtime
+          catnip -T 3DS -DLIBRARY_LOADER='linktime' -DUSE_CURL_BACKEND=ON
+
+          runtime="$(find build -type f -name '*.3dsx' -print -quit)"
+          if [ -z "$runtime" ]; then
+            echo "LÖVE Potion build did not produce a .3dsx file." >&2
+            exit 1
+          fi
+
+          package="$GITHUB_WORKSPACE/dist"
+          mkdir -p "$package/3ds/lovepotion/game"
+          cp "$runtime" "$package/3ds/lovepotion/lovepotion.3dsx"
+          cp "$GITHUB_WORKSPACE/lovepotion/game/main.lua" \
+            "$package/3ds/lovepotion/game/main.lua"
+          cp "$GITHUB_WORKSPACE/README.md" "$package/README.md"
+          cp "$GITHUB_WORKSPACE/lovepotion-runtime/LICENSE.md" \
+            "$package/LICENSE-lovepotion.md"
+
+      - name: Upload 3DS package
+        uses: actions/upload-artifact@v4
+        with:
+          name: gilla-3ds-devkitpro
+          path: dist/
+          if-no-files-found: error
